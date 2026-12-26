@@ -46,11 +46,39 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses and install platforms
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$sdk_root" ]]; then
+            echo "Android SDK not found at $sdk_root." >&2
+            exit 1
+          fi
 
-      - name: Install Android platforms
-        run: sdkmanager "platforms;android-34" "platforms;android-35"
+          sdkmanager="$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager -print 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$sdkmanager" && -x "$sdk_root/tools/bin/sdkmanager" ]]; then
+            sdkmanager="$sdk_root/tools/bin/sdkmanager"
+          fi
+          if [[ -z "$sdkmanager" ]]; then
+            echo "sdkmanager was not found under $sdk_root." >&2
+            exit 1
+          fi
+
+          sdkmanager_dir="$(dirname "$sdkmanager")"
+          echo "$sdkmanager_dir" >> "$GITHUB_PATH"
+          export PATH="$sdkmanager_dir:$PATH"
+
+          set +o pipefail
+          yes | sdkmanager --sdk_root="$sdk_root" --licenses
+          license_status="${PIPESTATUS[1]}"
+          set -o pipefail
+          if [[ "$license_status" -ne 0 ]]; then
+            echo "Android SDK license acceptance failed." >&2
+            exit "$license_status"
+          fi
+
+          sdkmanager --sdk_root="$sdk_root" "platforms;android-34" "platforms;android-35"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
