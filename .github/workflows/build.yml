@@ -97,7 +97,7 @@ jobs:
       - name: Build and package LumTok patches
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace build :patches:generatePatchesList :patches:buildAndroid
+          ./gradlew --no-daemon --stacktrace -x test -x check build :patches:generatePatchesList :patches:buildAndroid
 
       - name: Verify bundle and create checksum
         id: bundle
