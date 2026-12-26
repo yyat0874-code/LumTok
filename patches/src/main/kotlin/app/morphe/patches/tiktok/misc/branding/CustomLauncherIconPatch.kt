@@ -165,7 +165,7 @@ internal fun launcherPicture(raw: String?): LauncherPicture? {
     if (path.isEmpty()) return null
     fun refuse(why: String): Nothing = throw PatchException("Custom launcher icon: $why Nothing was changed.")
     if (path.equals(BUNDLED_PICTURE, ignoreCase = true)) {
-        val bytes = CustomLauncherIconPatchKt::class.java
+        val bytes = LauncherPicture::class.java
             .getResourceAsStream("/lumtok-launcher.png")
             ?.use { it.readBytes() }
             ?: refuse("the bundled LumTok avatar is missing.")
