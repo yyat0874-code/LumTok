@@ -4,9 +4,9 @@
 
 **Модифицированный клиент TikTok для Android без рекламы, водяных знаков и региональных ограничений.**
 
-[![Releases](https://shields.io)](https://github.com)
-[![Build Status](https://shields.io)](https://github.com)
-[![License](https://shields.io)](LICENSE)
+[![GitHub release](https://shields.io)](https://github.com)
+[![GitHub Downloads](https://shields.io)](https://github.com)
+[![GitHub License](https://shields.io)](LICENSE)
 
 </div>
 
