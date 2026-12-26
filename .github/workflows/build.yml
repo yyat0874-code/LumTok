@@ -1,0 +1,104 @@
+name: Build LumTok patch bundle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: read
+
+concurrency:
+  group: lumtok-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and publish patch bundle
+    runs-on: ubuntu-latest
+    env:
+      GITHUB_ACTOR: ${{ secrets.MORPHE_PACKAGES_USER || github.actor }}
+      GITHUB_TOKEN: ${{ secrets.MORPHE_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Require main branch
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Run this release workflow from main." >&2
+            exit 1
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platforms
+        run: sdkmanager "platforms;android-34" "platforms;android-35"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Read LumTok version
+        id: version
+        shell: bash
+        run: |
+          version="$(sed -n 's/^version *= *//p' gradle.properties | head -n 1)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Unexpected Gradle version: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build and package LumTok patches
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace build :patches:generatePatchesList :patches:buildAndroid
+
+      - name: Verify bundle and create checksum
+        id: bundle
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          bundle="patches/build/release/patches-${VERSION}.mpp"
+          test -s "$bundle"
+          unzip -t "$bundle" >/dev/null
+          unzip -Z1 "$bundle" | grep -Fxq 'classes.dex'
+          printf '%s  %s\n' "$(sha256sum "$bundle" | cut -d ' ' -f 1)" "$(basename "$bundle")" \
+            > patches/build/release/SHA256SUMS.txt
+          echo "path=$bundle" >> "$GITHUB_OUTPUT"
+
+      - name: Upload patch bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumtok-v${{ steps.version.outputs.version }}-patch-bundle
+          path: |
+            ${{ steps.bundle.outputs.path }}
+            patches/build/release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish CI prerelease
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUNDLE: ${{ steps.bundle.outputs.path }}
+        run: |
+          set -euo pipefail
+          tag="v${VERSION}-ci.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" \
+            "$BUNDLE" \
+            "patches/build/release/SHA256SUMS.txt" \
+            --target "$GITHUB_SHA" \
+            --title "LumTok ${VERSION} CI build ${GITHUB_RUN_NUMBER}" \
+            --notes "Pre-release patch bundle for LumTok ${VERSION}. This release contains only the LumTok .mpp bundle and checksum; it does not include TikTok. Apply the bundle to your own TikTok 47.5.3 copy with Morphe Manager." \
+            --prerelease
